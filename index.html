@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Finn&#39;s Planner App</title>
+<meta name="description" content="A private planner that ranks what to do next.">
+<meta name="theme-color" content="#185FA5">
+<meta name="color-scheme" content="light dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Planner">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="icons.css">
+<script>if(/iPhone|iPad|iPod/.test(navigator.userAgent))document.querySelector('meta[name=viewport]').content='width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover';</script>
+</head>
+<body>
+<h1 class="sr-only">Planner</h1>
+<style>
+#page,#page *{box-sizing:border-box}
+#page{font-size:13px;color:var(--text-primary);background:var(--pg);border-radius:14px;padding:10px}
+#page.light{--pg:#F5F4EF;--surface-1:#fff;--surface-2:#fff;--bg-neutral:#EEEDE7;--border:rgba(0,0,0,.1);--border-strong:rgba(0,0,0,.28);--text-primary:#1f1e1d;--text-secondary:#5f5e5a;--text-muted:#7c7b75;color-scheme:light}
+#page.dark{--pg:#171716;--surface-1:#222220;--surface-2:#262624;--bg-neutral:#30302d;--border:rgba(255,255,255,.12);--border-strong:rgba(255,255,255,.28);--text-primary:#ecebe7;--text-secondary:#b7b5ae;--text-muted:#8e8c86;color-scheme:dark}
+#page input,#page select,#page textarea{font-size:12px;background:var(--surface-1);color:var(--text-primary);border:0.5px solid var(--border-strong);border-radius:8px}
+#page input[type=text],#page input:not([type]),#page input[type=date],#page input[type=time]{height:28px;padding:0 7px}
+#page button{font-size:12px;color:var(--text-primary);background:transparent;border:0.5px solid var(--border-strong);border-radius:8px;padding:4px 10px;cursor:pointer}
+#page button:hover{background:var(--bg-neutral)}
+.card{background:var(--surface-2);border:0.5px solid var(--border);border-radius:12px;padding:.55rem .75rem;min-width:0}
+.card.ed{border:2px solid #378ADD}
+.dr{display:grid;grid-template-columns:68px minmax(0,1fr);gap:8px;align-items:center;min-height:0;border:0.5px solid var(--border);border-radius:8px;padding:3px 7px;margin-top:2px;background:var(--surface-1)}
+.dr.t,.mc.t{border:2px solid #378ADD}.dr.p,.mc.p{opacity:.45}.mc.o{opacity:.3}
+.dropok{outline:2px dashed #378ADD;outline-offset:1px;background:#E6F1FB!important}
+.dark .dropok{background:#0C447C!important}
+.dropno{outline:2px dashed #E24B4A;outline-offset:1px}
+.dl{font-size:11px;color:var(--text-secondary);line-height:1.2}.dl b{font-size:15px;font-weight:500;color:var(--text-primary);margin-right:3px}
+.tdy{font-size:11px;color:#185FA5}.dark .tdy{color:#85B7EB}
+.cw{display:flex;flex-wrap:wrap;gap:4px}
+.ch{display:inline-flex;align-items:center;gap:5px;max-width:100%;font-size:11.5px;line-height:1.3;border-radius:5px;padding:2px 7px;cursor:pointer;outline-offset:1px;user-select:none;-webkit-user-select:none}
+[data-drag]{cursor:grab;touch-action:none;-webkit-touch-callout:none}
+.gr{opacity:.55;font-size:11px}
+.ch:hover,.ch.sel{outline:1.5px solid currentColor}
+.ch.dn,.fd{opacity:.7;filter:saturate(.15)}
+.dark .ch.dn,.dark .fd{opacity:.55}
+.ch.dn .nm,.fd .lk{text-decoration:line-through}
+.ch.ov{box-shadow:inset 0 0 0 1.5px #E24B4A}
+.ovd{font-size:11px;background:#E24B4A;color:#fff;padding:0 5px;border-radius:4px}
+.ovt{color:#A32D2D}.dark .ovt{color:#F09595}
+.lift{opacity:.3}
+.x{font-size:11px;opacity:.8}
+#ghost{position:absolute;z-index:6;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.25);transform:rotate(-1.5deg)}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg{flex:none;display:inline-block;width:8px;height:8px;border:1.5px solid #E24B4A;background:#FCEBEB;border-radius:2px}
+.mg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;margin-top:6px}
+.mh{font-size:11px;color:var(--text-secondary);text-align:center}
+.mc{min-height:54px;border:0.5px solid var(--border);border-radius:8px;padding:3px;background:var(--surface-1);min-width:0;font-size:12px}
+.mc .ch{display:flex;font-size:11px;padding:1px 4px;margin-top:2px}
+.rt{font-size:11px;color:#185FA5;margin-top:2px}.dark .rt{color:#85B7EB}
+.yg{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;margin-top:6px}
+.yc{border:0.5px solid var(--border);border-radius:8px;padding:4px 7px;background:var(--surface-1);cursor:pointer}
+.yc:hover{border-color:var(--border-strong)}
+.yr{display:flex;gap:6px;align-items:center;margin-top:4px;font-size:12px}
+.mt{background:var(--bg-neutral);border-radius:8px;padding:4px 7px;margin:8px 0 2px;font-size:12px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.ab{margin-top:4px;border:0.5px solid #ED93B1;border-radius:8px;background:#FDF5F8;font-size:12px}
+.dark .ab{background:#331822;border-color:#993556}
+.abh{display:flex;align-items:center;gap:6px;width:100%;border:0;background:none;box-shadow:none;color:#72243E;font-weight:500;font-size:12px;padding:4px 7px;cursor:pointer;user-select:none}
+.abh:focus-visible{outline:2px solid #378ADD;outline-offset:-2px;border-radius:8px}
+.dark #page .abh,#page.dark .abh{color:#F4C0D1}
+.dark .kf .sw{border-color:transparent!important}
+.ahint{margin-left:auto;font-size:11px;color:#993556}.dark .ahint{color:#ED93B1}
+.abc{display:flex;flex-wrap:wrap;gap:5px;align-items:center;padding:0 7px 5px}
+.seg{display:flex;gap:4px;flex-wrap:wrap}#page .seg button{font-size:11px;padding:3px 8px;min-height:26px}
+#page .seg button.on{background:#185FA5;color:#fff;border-color:#185FA5;font-weight:500}
+.seg button.on::before{content:'✓ '}
+.seg.nock button.on::before{content:''}
+.seg button.on .sw{outline:1.5px solid #fff}
+.opt{display:flex;align-items:center;gap:7px;border:0.5px solid var(--border-strong);border-radius:8px;padding:5px 8px;font-size:12.5px;cursor:pointer;flex:1;min-width:160px}
+.opt.on{border:2px solid #185FA5;background:#E6F1FB;color:#0C447C;font-weight:500}
+.dark .opt.on{background:#0C447C;color:#E6F1FB;border-color:#378ADD}
+.qm{grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:7px 12px;margin-top:6px;padding:7px 9px;background:var(--bg-neutral);border-radius:8px}
+.fl{font-size:11px;color:var(--text-secondary);display:block;margin-bottom:4px}
+.it{display:flex;gap:8px;align-items:center;padding:3px 0;border-bottom:0.5px solid var(--border);font-size:12.5px}
+.th{font-size:11px;color:var(--text-secondary);font-weight:500;margin:10px 0 0;padding-bottom:3px;border-bottom:0.5px solid var(--border)}
+.ar{display:flex;gap:6px;align-items:center;padding:0 2px;border-bottom:0.5px solid var(--border);font-size:12px;background:var(--surface-2);border-radius:4px}
+.ar .grp{color:var(--text-muted);font-size:13px;padding:0 3px}
+#page textarea.ain{flex:1;min-width:0;border:none;background:transparent;font-size:12px;line-height:1.3;padding:2px 3px;margin:0;min-height:0!important;resize:none;overflow:hidden;font-family:inherit;display:block}
+#page textarea.ain:focus{outline:1.5px solid #378ADD}
+#page.zbig #bot{grid-template-columns:minmax(0,1fr)!important}
+
+.tag{font-size:11px;background:#FBEAF0;color:#72243E;padding:0 5px;border-radius:4px;white-space:nowrap}
+.dark .tag{background:#72243E;color:#FBEAF0}
+.sc{font-size:11px;padding:1px 5px;border-radius:4px;min-width:26px;text-align:center}
+.r{background:#FCEBEB;color:#791F1F}.a{background:#FAEEDA;color:#633806}.y{background:#FAF3C8;color:#5A4A06}.g{background:#EAF3DE;color:#27500A}
+.dark .r{background:#791F1F;color:#FCEBEB}.dark .a{background:#633806;color:#FAEEDA}.dark .y{background:#5A4A06;color:#FAF3C8}.dark .g{background:#27500A;color:#EAF3DE}
+.sw{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+#page .nb{padding:1px 7px}
+.kf{display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--text-primary)}
+.lk{cursor:pointer}.lk:hover{text-decoration:underline}
+.sub{font-size:11px;color:var(--text-muted)}
+.ctag{font-size:11px;padding:0 5px;border-radius:4px}
+#page .pri{background:#185FA5;color:#fff;border-color:#185FA5}
+#page .dang{color:#A32D2D;border-color:#E24B4A}
+#page.dark .dang{color:#F09595}
+#pop{position:absolute;z-index:5;width:280px;background:var(--surface-2);border:0.5px solid var(--border-strong);border-radius:12px;padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:12px}
+.pl{color:var(--text-secondary);margin-top:3px;line-height:1.45}
+.cf{margin-top:8px;padding:8px 10px;border-radius:8px;background:#FAEEDA;color:#633806;line-height:1.45;font-size:12px}
+.dark .cf{background:#412402;color:#FAC775}
+#page .cf button{font-size:11px;margin-top:5px}
+.hd{font-weight:500;font-size:13.5px}
+.fdet{display:none}
+#page.zxs .fdet{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;flex:0 1 42%;font-size:13px;line-height:1.35;color:var(--text-secondary);padding-left:10px;border-left:0.5px solid var(--border)}
+.awrap{border-bottom:0.5px solid var(--border)}
+.awrap .ar{border-bottom:none}
+.ib{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;border-radius:4px;color:var(--text-muted);cursor:pointer;font-size:13px;line-height:1;user-select:none}
+.ib.ctog{font-size:10px;width:16px}
+.ib:hover{color:var(--text-primary)}
+.ib:focus-visible{outline:1.5px solid #378ADD}
+.cnt{font-size:11px;color:var(--text-muted);white-space:nowrap}
+.acat{margin:0 0 5px 20px;padding:5px;border:0.5px solid var(--border);border-radius:8px;background:var(--bg-neutral);display:grid;gap:5px}
+.cat{background:var(--surface-2);border:0.5px solid var(--border);border-radius:8px;padding:4px 7px;display:grid;gap:2px}
+.cath{display:flex;align-items:center;gap:4px}
+#page input.catn{flex:1;border:none;background:transparent;font-weight:500;font-size:12.5px;padding:2px 0;height:auto}
+#page input.catd{border:none;background:transparent;font-size:11.5px;color:var(--text-secondary);padding:0;height:auto}
+#page .catl{width:100%;font-size:12px;line-height:1.35;padding:3px 6px;margin:0;min-height:0!important;resize:none;overflow:hidden;font-family:inherit;display:block}
+#page .catn:focus,#page .catd:focus{outline:1.5px solid #378ADD;border-radius:4px}
+.cadd{display:flex;gap:6px}.cadd input{flex:1}
+.cmsg{font-size:11px;color:#E24B4A;min-height:0}
+.setbar{display:flex;justify-content:flex-end;align-items:center;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--text-secondary)}
+.setbar>span{display:flex;align-items:center;gap:6px}
+:root{--font-sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;font-family:var(--font-sans);background:#F5F4EF;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);min-height:100vh}
+body:has(#page.dark){background:#171716}
+#page{max-width:1100px;margin:0 auto;min-height:100vh;border-radius:0;font-family:var(--font-sans)}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+#page input,#page textarea,#page select,#page button{font-family:inherit}
+#page input[type=checkbox]{accent-color:#185FA5}
+#syncb{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:3px 9px;min-height:26px;border-radius:8px}
+#page #syncb.warn{color:#854F0B;border-color:#EF9F27;background:#FAEEDA}
+#page.dark #syncb.warn{color:#FAC775;background:#412402;border-color:#854F0B}
+.sprow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;align-items:center}
+.sprow input{flex:1;min-width:150px}
+#syncp .it button{font-size:11px;padding:2px 8px}
+#undo{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:20;max-width:min(560px,calc(100vw - 24px));box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#upd{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));z-index:21;display:none;gap:10px;align-items:center;padding:7px 12px;border-radius:10px;background:#185FA5;color:#fff;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.25)}
+#upd button{color:#fff;border-color:#fff;background:transparent;font-size:12px;border:0.5px solid #fff;border-radius:8px;padding:3px 10px;cursor:pointer}
+.imrow{display:flex;gap:6px;margin:0 0 4px}.imrow input[type=date]{width:140px;flex:none}.imrow input:not([type]){flex:1;min-width:0}
+.ch .ti-alert-triangle{color:#E24B4A;font-size:11px}
+@media (pointer:coarse){
+ .ib{width:30px;height:30px;font-size:15px}.ib.ctog{width:26px;font-size:13px}
+ #page input[type=checkbox]{width:18px;height:18px}
+ .ar .grp{font-size:18px;padding:4px 6px}
+ #page .seg button{min-height:32px}
+ [data-drag]{touch-action:pan-y}
+}
+@media (max-width:600px){
+ #page{padding:6px}
+ .card{padding:.5rem .55rem}
+ .setbar{justify-content:flex-start;gap:8px}
+ .opt{min-width:100%}
+ .dr{grid-template-columns:40px minmax(0,1fr);gap:6px;padding:3px 5px}
+ .dl b{font-size:14px;display:block}
+ .mt>span:last-child,.ahint{display:none}
+ .mg{gap:2px}.mc{min-height:40px;padding:2px;font-size:11px}.mc .ch{font-size:10px;padding:0 3px}.mh{font-size:10px}
+ #page.zxs .fdet{display:none}
+ #pop{width:calc(100vw - 24px);max-width:300px}
+ .qm{grid-template-columns:1fr}
+ .imrow{flex-wrap:wrap}.imrow input[type=date]{width:100%}
+ #calhead .fl{display:none}
+}
+.ntb{margin:6px 0 2px;border:0.5px solid #D4537E;border-radius:8px;background:#FBEAF0;font-size:12px}
+.dark .ntb{background:#4B1528;border-color:#993556}
+.nbh{color:#4B1528}#page.dark .nbh{color:#F4C0D1}
+.ntb .ahint{color:#993556}.dark .ntb .ahint{color:#ED93B1}
+.pdot{display:inline-block;flex:none;width:7px;height:7px;border-radius:50%;background:#378ADD;vertical-align:1px}
+.ar .pdot{margin-left:2px}
+.psl{display:flex;align-items:center;gap:6px;font-size:12px;flex-wrap:wrap;padding:0 2px}
+.mg{grid-template-columns:22px repeat(7,minmax(0,1fr))!important;gap:4px!important}
+.mc{min-height:104px!important;display:flex;flex-direction:column;gap:0}
+.mc .ch{align-items:flex-start}
+.mc .nm{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.mwa{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:6px;gap:3px;cursor:pointer;color:var(--text-muted);border-radius:6px;font-size:13px;user-select:none}
+.mwa:hover{background:var(--bg-neutral);color:var(--text-primary)}
+.mwa:focus-visible{outline:1.5px solid #378ADD}
+.mwn{font-size:10px;background:#B5D4F4;color:#042C53;border-radius:8px;padding:0 4px;line-height:1.5}
+.dark .mwn{background:#185FA5;color:#fff}
+.mmt{grid-column:2/-1;margin:2px 0}
+.rtw{margin-top:auto;padding-top:3px;display:flex;flex-wrap:wrap;gap:2px}
+.rc{font-size:9.5px;line-height:1.35;padding:0 4px;border-radius:3px;border:0.5px dashed #378ADD;color:#0C447C;background:transparent;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.dark .rc{color:#B5D4F4;border-color:#85B7EB}
+.rc.dn{opacity:.5;text-decoration:line-through}
+@media (max-width:600px){.mg{grid-template-columns:16px repeat(7,minmax(0,1fr))!important;gap:2px!important}.mc{min-height:64px!important}.mwa{font-size:11px;padding-top:3px}.mwn{display:none}.mc .nm{-webkit-line-clamp:3}}
+.ist{color:#E24B4A;font-size:12px;line-height:1;flex:none}
+.ch .ist{font-size:11px}
+.mtop{display:grid;gap:4px;margin-bottom:4px}.mtop .mt{margin:2px 0}
+.hctl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.navb{display:inline-flex;gap:4px}
+#page button:disabled,#page button.off{background:#D3D1C7;color:#7c7b75;border-color:#B4B2A9;cursor:not-allowed}
+#page.dark button:disabled,#page.dark button.off{background:#3d3d3a;color:#77766f;border-color:#4a4a46}
+#page .ttlb{border:0.5px solid transparent;background:transparent;font-weight:500;font-size:16px;padding:3px 8px;margin-left:-8px;display:inline-flex;align-items:center;gap:6px;border-radius:8px}
+#page .ttlb:hover,#page .ttlb[aria-expanded="true"]{background:var(--bg-neutral);border-color:var(--border-strong)}
+.ttlb .ti{font-size:13px;color:var(--text-muted)}
+#calpick{margin:6px 0 4px;padding:8px 10px;border:0.5px solid var(--border-strong);border-radius:10px;background:var(--surface-1)}
+.pky{display:flex;align-items:center;gap:8px;margin-bottom:8px}.pky b{font-weight:500;font-size:15px;min-width:52px;text-align:center}
+#page .pky button{padding:2px 10px;font-size:14px}#page .pky .pkt{margin-left:auto;font-size:12px}
+.pkg{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+#page .pkg button{font-size:12px;padding:5px 0}
+#page .pkg button.on,#page .pkw button.on{background:#185FA5;color:#fff;border-color:#185FA5}
+#page .pkg button.cur{border-color:#378ADD;border-width:1.5px}
+.pkw{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}#page .pkw button{font-size:12px}
+.pkl{font-size:11px;color:var(--text-secondary);margin:8px 0 4px}
+.myg{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin-top:6px}
+.myc{border:0.5px solid var(--border);border-radius:10px;padding:6px 9px;background:var(--surface-1);min-width:0}
+.myc.t{border:2px solid #378ADD}
+.myh{display:flex;align-items:center;gap:4px;margin-bottom:4px}
+.myy{font-weight:500;font-size:17px;cursor:pointer}.myy:hover{text-decoration:underline}
+.ynd{width:6px;height:6px;border-radius:50%;background:var(--text-muted)}
+#page textarea.ynt{width:100%;font-size:12px;line-height:1.4;padding:5px 7px;margin:0 0 6px;min-height:0;resize:none;overflow:hidden;display:block;font-family:inherit;background:#FFFBEA}
+#page.dark textarea.ynt{background:#2e2a1c}
+.myc .yr{align-items:flex-start}
+@media (max-width:600px){.pkg{grid-template-columns:repeat(4,minmax(0,1fr))}#page .ttlb{font-size:15px}}
+.impn{font-weight:650;font-size:.92em;margin-left:3px;flex:none;opacity:.95}
+.pst{color:#1f1e1d;font-size:12px;line-height:1;flex:none}
+#page.dark .pst{color:#000;text-shadow:0 0 1.5px rgba(255,255,255,.9),0 0 1px rgba(255,255,255,.9)}
+.ch .pst{font-size:11px}
+.sws{display:inline-flex;gap:2px}
+.ch.plc{filter:brightness(.86) saturate(1.15)}
+#page.dark .ch.plc{filter:brightness(.72)}
+.mt.wk2,.fl.wk2{margin-top:24px!important}
+#undo{pointer-events:none}#undo button{pointer-events:auto}
+.cbx{display:inline-block;width:13px;flex:none}
+.ch.pp{opacity:.45}
+.fgh{font-size:11px;font-weight:600;color:var(--text-secondary);margin:8px 0 0;padding-bottom:2px;border-bottom:0.5px solid var(--border-strong);text-transform:none}
+.fgap{height:14px}
+.mt.wkh{background:transparent;padding:4px 0 2px;border-bottom:0.5px solid var(--border-strong);border-radius:0;margin:10px 0 2px}
+.wkl{font-weight:500;font-size:13px;color:var(--text-primary);margin-right:6px}
+#calbar{position:relative}
+#page #calbtn{border:none;background:transparent;font-size:28px;font-weight:600;line-height:1.15;padding:2px 8px;margin-left:-8px;display:inline-flex;align-items:center;gap:8px;border-radius:10px;color:var(--text-primary);max-width:100%}
+#page #calbtn:hover,#page #calbtn[aria-expanded="true"]{background:var(--bg-neutral)}
+#calname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#calbtn .ti{font-size:18px;color:var(--text-muted)}
+#calmenu{position:absolute;z-index:30;top:calc(100% + 4px);left:0;width:300px;max-width:calc(100vw - 24px);background:var(--surface-2);border:0.5px solid var(--border-strong);border-radius:12px;padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.2);font-size:13px}
+.cmi,.cmn{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;cursor:pointer;flex:1;min-width:0}
+.cmi:hover,.cmn:hover,.cmi:focus-visible,.cmn:focus-visible{background:var(--bg-neutral);outline:none}
+.cmh{font-size:11px;font-weight:600;color:var(--text-secondary);padding:8px 8px 2px;margin-top:4px;border-top:0.5px solid var(--border)}
+.cml{display:flex;align-items:center;gap:2px}
+.cml.on .cmn{font-weight:500}.cml .ti-check{color:#185FA5}.cmsp{display:inline-block;width:14px;flex:none}
+.cml input{flex:1;margin:3px 4px}
+#modal{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.35);align-items:flex-start;justify-content:center;padding:60px 12px 12px;overflow:auto}
+#modalbox{background:var(--surface-2);color:var(--text-primary);border-radius:14px;padding:14px 16px;width:min(440px,100%);box-shadow:0 12px 32px rgba(0,0,0,.3);font-size:13px;display:grid;gap:8px}
+.mdh{display:flex;align-items:center;justify-content:space-between}
+.ncopts{display:grid;gap:6px;margin-top:4px}.ncopts label{display:flex;align-items:center;gap:7px;font-size:13px}
+.dlc{border:0.5px solid var(--border);border-radius:10px;background:var(--surface-1)}
+.dlh{display:flex;align-items:center;gap:6px;padding:8px 10px;cursor:pointer;font-weight:500}
+.dlb{padding:0 10px 8px}
+#page.noag #agcard,#page.nond #o4{display:none}
+@media (max-width:600px){#page #calbtn{font-size:24px}}
+@keyframes su{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes sd{from{transform:translateY(-40px);opacity:0}to{transform:none;opacity:1}}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+</style>
+<div id="page" class="light" style="position:relative;display:grid;gap:10px">
+<div id="calbar"><button type="button" id="calbtn" aria-haspopup="menu" aria-expanded="false"><span id="calname">My calendar</span> <i class="ti ti-chevron-down" aria-hidden="true"></i></button><div id="calmenu" role="menu" style="display:none"></div></div>
+<div style="font-size:12px;padding:6px 10px;border-radius:8px;background:#E6F1FB;color:#0C447C;border:0.5px solid #85B7EB">Test copy with sample tasks. Changes stay in this browser only; sync and installing are off here.</div>
+<div class="setbar"><button type="button" id="syncb" aria-haspopup="true"><i class="ti ti-cloud-off" aria-hidden="true"></i> Saved on this device</button><span>Text size <span class="seg nock" data-id="fs" data-v="m"><button type="button" data-v="xs" aria-label="Extra small text">A−−</button><button type="button" data-v="s" aria-label="Small text">A−</button><button type="button" data-v="m" class="on" aria-label="Medium text">A</button><button type="button" data-v="l" aria-label="Large text">A+</button><button type="button" data-v="xl" aria-label="Extra large text">A++</button></span></span><span>Theme <span class="seg nock" data-id="th" data-v="light"><button type="button" data-v="light" class="on"><i class="ti ti-sun" aria-hidden="true"></i> Light</button><button type="button" data-v="dark"><i class="ti ti-moon" aria-hidden="true"></i> Dark</button></span></span></div>
+<div class="card" id="syncp" style="display:none" aria-live="polite"></div>
+<div class="card" id="form">
+<div id="fhead" class="hd" style="margin-bottom:6px"></div>
+<input id="txt" style="width:100%" aria-label="What do you need to do?">
+<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+<label class="opt" id="o1"><input type="checkbox" data-t="1"> <span class="sw" style="background:#FAC775;border:0.5px solid #412402;margin:0"></span> Task with due date</label>
+<label class="opt" id="o2"><input type="checkbox" data-t="2"> <span class="sws"><span class="sw" style="background:#B5D4F4;border:0.5px solid #0C447C;margin:0"></span><span class="sw" style="background:#378ADD;border:0.5px solid #042C53;margin:0"></span></span> Regularly scheduled</label>
+<label class="opt" id="o4"><input type="checkbox" data-t="4"> <span class="sw" style="background:#F4C0D1;border:0.5px solid #4B1528;margin:0"></span> Need to do</label>
+<label class="opt" id="o3"><input type="checkbox" data-t="3"> <span class="sws"><span class="sw" style="background:#97C459;border:0.5px solid #173404;margin:0"></span><span class="sw" style="background:#EAF3DE;border:0.5px solid #27500A;margin:0"></span></span> Opportunity or commitment</label>
+<label class="opt" id="o5"><input type="checkbox" data-t="5"> <span class="sw" style="background:#FFE566;border:0.5px solid #3D3200;margin:0"></span> Yearly event</label>
+</div>
+<div id="q1" class="qm" style="display:none">
+<div><span class="fl">Importance</span><div class="seg" data-id="i1" data-v="2"><button type="button" data-v="1">1 Low</button><button type="button" data-v="2" class="on">2 Medium</button><button type="button" data-v="3">3 High</button></div></div>
+<div><span class="fl">Due date</span><input type="date" id="d1" style="width:100%"></div>
+<div><label class="fl"><input type="checkbox" id="tt"> Add a time of day</label><input type="time" id="t1" value="17:00" disabled style="width:100%"></div>
+<div><span class="fl">Rough time to complete: <b id="hv" style="color:var(--text-primary);font-weight:500">2h</b></span><input type="range" id="h1" min="0" max="8" step="1" value="3" style="width:100%"></div>
+<div style="display:grid;gap:6px;align-content:start"><label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="lg1"> Long-term goal <span class="lg"></span></label><label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="im1"> Important date <span class="ist" aria-hidden="true">★</span></label></div>
+</div>
+<div id="q2" class="qm" style="display:none">
+<div><span class="fl">Importance</span><div class="seg" data-id="i2" data-v="2"><button type="button" data-v="1">1 Low</button><button type="button" data-v="2" class="on">2 Medium</button><button type="button" data-v="3">3 High</button></div></div>
+<div><span class="fl">Kind</span><div class="seg" data-id="k2" data-v="C"><button type="button" data-v="C" class="on"><span class="sw" style="background:#B5D4F4;border:0.5px solid #0C447C"></span>Compounding</button><button type="button" data-v="M"><span class="sw" style="background:#378ADD;border:0.5px solid #042C53"></span>Maintenance</button></div></div>
+<div id="dwrap"><span class="fl">Repeats on</span><div class="seg" id="dw" data-multi="1"><button type="button" data-v="0">M</button><button type="button" data-v="1">T</button><button type="button" data-v="2">W</button><button type="button" data-v="3">T</button><button type="button" data-v="4">F</button><button type="button" data-v="5">S</button><button type="button" data-v="6">S</button></div></div>
+<div id="oneoff" style="display:none"><span class="fl">Day</span><span style="font-size:12px">One-day change on <b id="oodate" style="font-weight:500"></b></span></div>
+<div id="fwrap" style="display:none"><span class="fl">How many times a month: <b id="fv" style="color:var(--text-primary);font-weight:500"></b></span><input type="range" id="f2" min="0" max="8" step="1" value="3" style="width:100%"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted)"><span>1×</span><span>4×</span><span>Daily</span></div></div>
+<div id="uwrap" style="grid-column:1/-1"><span class="fl">Keep scheduling until: <b id="uv" style="color:var(--text-primary);font-weight:500">Forever</b></span><input type="range" id="u2" min="0" max="7" step="1" value="7" style="width:100%"><div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted)"><span>1 week</span><span>1 month</span><span>6 months</span><span>Forever</span></div></div>
+</div>
+<div id="q4" class="qm" style="display:none">
+<div><span class="fl">Importance</span><div class="seg" data-id="i4" data-v="2"><button type="button" data-v="1">1 Low</button><button type="button" data-v="2" class="on">2 Medium</button><button type="button" data-v="3">3 High</button></div></div>
+<div id="ps4w"><label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="ps4"> Persistent <span class="pst" aria-hidden="true">★</span></label><div class="sub" style="margin-top:3px">Stays in Need to do. Every time you drag it onto a day, a copy goes there.</div></div>
+<div class="sub" style="align-self:center">Waits in the Need to do tray at the top of the calendar until you drag it onto a day.</div>
+</div>
+<div id="q5" class="qm" style="display:none">
+<div><span class="fl">Date (repeats every year)</span><input type="date" id="d5" style="width:100%"></div>
+<div class="sub" style="align-self:center">For birthdays, anniversaries and holidays. It shows on that date every year, at the bottom of the day’s list. Major US holidays are already in.</div>
+</div>
+<div id="q3" class="qm" style="display:none">
+<div><span class="fl">Type</span><div class="seg" data-id="k3" data-v="K"><button type="button" data-v="K" class="on"><span class="sw" style="background:#97C459;border:0.5px solid #173404"></span>Commitment</button><button type="button" data-v="O"><span class="sw" style="background:#EAF3DE;border:0.5px solid #27500A"></span>Opportunity</button></div></div>
+<div><span class="fl">Date</span><input type="date" id="d3" style="width:100%"></div>
+<div><span class="fl">Importance</span><div class="seg" data-id="i3" data-v="2"><button type="button" data-v="1">1 Low</button><button type="button" data-v="2" class="on">2 Medium</button><button type="button" data-v="3">3 High</button></div></div>
+<div><label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="im3"> Important date <span class="ist" aria-hidden="true">★</span></label></div>
+</div>
+<div id="mdbox" style="display:none;margin-top:8px">
+<label style="font-size:12px;display:flex;align-items:center;gap:6px"><input type="checkbox" id="mdc"> More details</label>
+<textarea id="mdt" aria-label="Task details" style="display:none;width:100%;min-height:60px;margin-top:5px;line-height:1.55;font-family:var(--font-sans);resize:vertical;padding:6px 8px"></textarea>
+</div>
+<div style="display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap">
+<button id="addb"><i class="ti ti-plus" aria-hidden="true"></i> Add to agenda</button>
+<button id="saveb" class="pri" style="display:none"><i class="ti ti-device-floppy" aria-hidden="true"></i> Save changes</button>
+<button id="delb" class="dang" style="display:none"><i class="ti ti-trash" aria-hidden="true"></i> Delete</button>
+<button id="canb" style="display:none">Cancel</button>
+<span id="msg" style="font-size:12px"></span></div>
+<div id="scope" class="cf" style="display:none"></div>
+</div>
+<div class="card" id="agcard"><div class="hd"><i class="ti ti-notebook" aria-hidden="true"></i> Personal agenda</div>
+<div class="sub" style="margin:2px 0 6px">Projects for when the chance comes up · drag ⠿ to reorder · ⌄ for categories · click a name to rename</div>
+<div style="display:flex;gap:6px;margin-bottom:5px"><input id="anew" style="flex:1" aria-label="New personal agenda item"><button id="aadd"><i class="ti ti-plus" aria-hidden="true"></i> Add</button></div>
+<div id="alist"></div></div>
+<div id="undo" style="display:none;align-items:center;gap:10px;padding:6px 10px;border-radius:8px;background:#2C2C2A;color:#fff;font-size:12px;border:0.5px solid #5F5E5A"><span id="undot" style="flex:1"></span><button id="undob" style="color:#fff;border-color:#fff;font-size:11px"><i class="ti ti-arrow-back-up" aria-hidden="true"></i> Undo</button></div>
+<div class="card"><div class="hd"><i class="ti ti-flame" aria-hidden="true"></i> Focus now</div><div class="sub">Today first, then the next three weeks by day · tick to cross off (chores: tick to hide them here) · click a name for details</div><div id="ovbar"></div><div id="list"></div></div>
+<div class="card" id="calcard" style="overflow:hidden">
+<div id="calhead" style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap"></div>
+<div id="calpick" style="display:none"></div>
+<div id="calbody"></div>
+<div id="leg" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:10px;font-size:12px;padding-top:8px;border-top:0.5px solid var(--border)"></div>
+</div>
+<div class="card" id="impcard"><div class="hd"><i class="ti ti-star" aria-hidden="true"></i> Important dates</div>
+<div class="sub" style="margin:2px 0 5px">Tasks marked Important date <span class="ist">★</span> or Long-term goal <span class="lg" style="vertical-align:-1px"></span> · soonest first</div>
+<div id="imp"></div></div>
+
+<div id="modal" style="display:none" role="dialog" aria-modal="true"><div id="modalbox"></div></div>
+<div id="pop" style="display:none" role="dialog" aria-label="Task details"></div>
+</div>
+
+<div id="upd" role="status"><span>A new version is ready.</span><button type="button" id="updb">Update</button></div>
+<noscript>This planner needs JavaScript turned on.</noscript>
+<script src="config.js"></script>
+<script src="core.js"></script>
+<script src="app.js"></script>
+<script src="demo.js"></script>
+<script src="store.js"></script>
+
+</body>
+</html>
