@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Finn&#39;s Planner App</title>
+<title>Planner</title>
 <meta name="description" content="A private planner that ranks what to do next.">
 <meta name="theme-color" content="#185FA5">
 <meta name="color-scheme" content="light dark">
@@ -263,7 +263,6 @@ body:has(#page.dark){background:#171716}
 </style>
 <div id="page" class="light" style="position:relative;display:grid;gap:10px">
 <div id="calbar"><button type="button" id="calbtn" aria-haspopup="menu" aria-expanded="false"><span id="calname">My calendar</span> <i class="ti ti-chevron-down" aria-hidden="true"></i></button><div id="calmenu" role="menu" style="display:none"></div></div>
-<div style="font-size:12px;padding:6px 10px;border-radius:8px;background:#E6F1FB;color:#0C447C;border:0.5px solid #85B7EB">Test copy with sample tasks. Changes stay in this browser only; sync and installing are off here.</div>
 <div class="setbar"><button type="button" id="syncb" aria-haspopup="true"><i class="ti ti-cloud-off" aria-hidden="true"></i> Saved on this device</button><span>Text size <span class="seg nock" data-id="fs" data-v="m"><button type="button" data-v="xs" aria-label="Extra small text">A−−</button><button type="button" data-v="s" aria-label="Small text">A−</button><button type="button" data-v="m" class="on" aria-label="Medium text">A</button><button type="button" data-v="l" aria-label="Large text">A+</button><button type="button" data-v="xl" aria-label="Extra large text">A++</button></span></span><span>Theme <span class="seg nock" data-id="th" data-v="light"><button type="button" data-v="light" class="on"><i class="ti ti-sun" aria-hidden="true"></i> Light</button><button type="button" data-v="dark"><i class="ti ti-moon" aria-hidden="true"></i> Dark</button></span></span></div>
 <div class="card" id="syncp" style="display:none" aria-live="polite"></div>
 <div class="card" id="form">
@@ -343,8 +342,18 @@ body:has(#page.dark){background:#171716}
 <script src="config.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>
-<script src="demo.js"></script>
 <script src="store.js"></script>
-
+<script>
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  navigator.serviceWorker.register('sw.js').then(reg=>{
+    const show=w=>{const u=document.getElementById('upd');u.style.display='flex';document.getElementById('updb').onclick=async()=>{try{await PlannerStore.save()}catch(e){}w.postMessage('skip');};};
+    if(reg.waiting&&navigator.serviceWorker.controller)show(reg.waiting);
+    reg.addEventListener('updatefound',()=>{const w=reg.installing;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)show(w);});});
+    setInterval(()=>reg.update().catch(()=>{}),30*60e3);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update().catch(()=>{});});
+  }).catch(()=>{});
+  let reloaded=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloaded)return;reloaded=true;location.reload();});
+}
+</script>
 </body>
 </html>
