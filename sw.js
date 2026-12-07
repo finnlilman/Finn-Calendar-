@@ -1,5 +1,5 @@
 /* Keeps the planner working offline. Bump VERSION with every release so devices pick it up. */
-const VERSION = 'planner-v10';
+const VERSION = 'planner-v11';
 const FILES = ['./', 'index.html', 'app.js', 'core.js', 'store.js', 'config.js', 'icons.css', 'fonts/icons.woff2',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {

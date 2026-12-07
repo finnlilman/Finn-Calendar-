@@ -40,10 +40,14 @@
     key: null, salt: null, token: null, tokenExp: 0, fileId: null,
     lastSync: 0, status: 'local', msg: '', syncing: false, again: false, timer: null, saveT: null,
     remoteExists: null, panel: false, step: null, err: '',
-    cal: 'main', idx: null
+    cal: 'main', idx: null, cfAuth: null
   };
-  const configured = () => !!CFG.googleClientId;
-  const tokenOk = () => S.token && Date.now() < S.tokenExp;
+  /* Two ways to sync: your own Cloudflare Worker (cf), or Google Drive (needs a Google client id) */
+  const cfUrl = () => (LS.get('cfUrl') || '').replace(/\/+$/, '');
+  const CF = () => !!cfUrl();
+  const configured = () => CF() || !!CFG.googleClientId;
+  const tokenOk = () => CF() ? !!S.cfAuth : (S.token && Date.now() < S.tokenExp);
+  const place = () => CF() ? 'your Cloudflare sync' : 'Google Drive';
   const unsynced = () => S.doc && C.maxStamp(S.doc) > (S.doc.base || '');
   let bc = null;
   try { bc = new BroadcastChannel('planner'); } catch (e) {}
@@ -158,7 +162,7 @@
       if (!c.del || c.gone || Date.now() - c.del < KEEP_DELETED) continue;
       await del(docKey(c.id));
       if (configured() && S.key && tokenOk() && navigator.onLine) {
-        try { for (const f of await listFiles(fileName(c.id))) await api('DELETE', 'https://www.googleapis.com/drive/v3/files/' + f.id); } catch (e) { continue; }
+        try { for (const f of await listFiles(fileName(c.id))) await removeFile(f.id); } catch (e) { continue; }
       }
       setIdx(c.id, 'gone', 1); setIdx(c.id, 'n', null);
       await saveIdx();
@@ -213,7 +217,27 @@
     if (!r.ok) throw new Error('Google Drive said ' + r.status);
     return r;
   }
+  async function cfApi(method, path, body, headers) {
+    let r;
+    try { r = await fetch(cfUrl() + path, { method, headers: Object.assign({ 'X-Planner-Auth': S.cfAuth || '' }, headers || {}), body }); }
+    catch (e) { const err = new Error('offline'); err.offline = true; throw err; }
+    if (r.status === 401) { const err = new Error('auth'); err.cfauth = true; throw err; }
+    if (r.status === 409) { const err = new Error('retry'); err.retry = true; throw err; }
+    if (r.status === 404) { const err = new Error('missing'); err.missing = true; throw err; }
+    if (!r.ok) throw new Error('Your Cloudflare sync said ' + r.status);
+    return r;
+  }
+  async function cfAuthFor(pw) {   // access code for the Worker, made from the sync password (never the password itself)
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode('planner-cloudflare-access'), iterations: 200000 }, base, 256);
+    return [...new Uint8Array(bits)].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  const cfCache = {};
   async function listFiles(name) {
+    if (CF()) {
+      try { const r = await cfApi('GET', '/f/' + name); const t = await r.text(); cfCache[name] = t; return [{ id: name, version: r.headers.get('X-Planner-Version') || '0', modifiedTime: '' }]; }
+      catch (e) { if (e.missing) return []; throw e; }
+    }
     const q = encodeURIComponent("name='" + name + "' and trashed=false");
     const r = await api('GET', 'https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&pageSize=20&fields=files(id,modifiedTime,version)&q=' + q);
     const f = (await r.json()).files || [];
@@ -222,12 +246,14 @@
     return f;
   }
   const findFile = async () => { S.remoteExists = false; return (await listFiles(FILE)).length > 0 || (await listFiles(IDX_FILE)).length > 0; };
-  const getText = async id => (await api('GET', 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media')).text();
+  const getText = async id => CF() ? (cfCache[id] != null ? cfCache[id] : (await cfApi('GET', '/f/' + id)).text()) : (await api('GET', 'https://www.googleapis.com/drive/v3/files/' + id + '?alt=media')).text();
+  const removeFile = id => CF() ? cfApi('DELETE', '/f/' + id) : api('DELETE', 'https://www.googleapis.com/drive/v3/files/' + id);
   async function version(fid) {
     const r = await api('GET', 'https://www.googleapis.com/drive/v3/files/' + fid + '?fields=version');
     return String((await r.json()).version);
   }
   async function upload(name, text, ver, fid) {
+    if (CF()) { await cfApi('PUT', '/f/' + name, text, { 'Content-Type': 'application/json', 'X-Planner-Version': fid ? String(ver) : '0' }); return; }
     if (fid) {
       // another device saved in the meantime: start over so nothing it sent gets overwritten
       if (ver != null && (await version(fid)) !== ver) { const e = new Error('retry'); e.retry = true; throw e; }
@@ -262,6 +288,7 @@
           S.status = 'ok'; S.err = ''; ok = true; break;
         } catch (e) {
           if (e.retry && attempt < 4) { await new Promise(r => setTimeout(r, 300 + Math.random() * 900)); continue; }
+          if (e.cfauth) { S.cfAuth = null; await del('cfAuth'); await lockedOut('Your Cloudflare sync no longer accepts this password. Enter your current sync password.'); break; }
           S.status = e.auth ? 'auth' : e.offline ? 'offline' : 'error';
           if (!e.auth && !e.offline) S.err = e.retry ? 'Another device kept saving at the same moment. It will try again shortly.' : String(e.message || e);
           break;
@@ -300,7 +327,7 @@
     }
     C.prune(doc);
     if (!remote || !C.sameDoc(remote, doc) || files.length > 1) await upload(name, await C.seal(doc, S.key, S.salt), ver, main && main.id);
-    for (const f of files.slice(1)) if (merged.has(f.id)) { try { await api('DELETE', 'https://www.googleapis.com/drive/v3/files/' + f.id); } catch (e) {} }
+    for (const f of files.slice(1)) if (merged.has(f.id)) { try { await removeFile(f.id); } catch (e) {} }
     doc.base = C.maxStamp(doc);
     if (cal == null) { S.idx = doc; await saveIdx(); applyCal(); calMenu(); if (!calOf(S.cal) || calOf(S.cal).del) { const c = calendars()[0]; if (c) await switchCal(c.id); } }
     else { await put(docKey(cal), doc); if (cur) { S.doc = doc; if (bc) bc.postMessage({ t: 'doc', cal }); } }
@@ -310,6 +337,7 @@
   /* ---------- Sync password ---------- */
   async function unlock(pw) {
     S.err = '';
+    if (CF()) { S.cfAuth = await cfAuthFor(pw); try { await cfApi('GET', '/files'); } catch (e) { S.cfAuth = null; S.err = e.cfauth ? 'That password didn’t unlock your synced planner. Try again.' : 'Couldn’t reach your Cloudflare sync. Check the link and your connection.'; return false; } await put('cfAuth', S.cfAuth); }
     let files = await listFiles(FILE);
     if (!files.length) files = await listFiles(IDX_FILE);
     if (!files.length) { S.remoteExists = false; return createPw(pw, pw); }
@@ -324,6 +352,7 @@
     S.err = '';
     if (pw.length < 8) { S.err = 'Use at least 8 characters.'; return false; }
     if (pw !== pw2) { S.err = 'The two passwords don’t match.'; return false; }
+    if (CF() && !S.cfAuth) { S.cfAuth = await cfAuthFor(pw); try { await cfApi('GET', '/files'); } catch (e) { S.cfAuth = null; S.err = e.cfauth ? 'This Cloudflare sync is already set up with a different password. Enter that one instead.' : 'Couldn’t reach your Cloudflare sync. Check the link and your connection.'; return false; } await put('cfAuth', S.cfAuth); }
     if ((await findFile())) { S.err = 'A synced planner already exists. Enter its password instead.'; return false; }
     const salt = C.newSalt();
     const key = await C.deriveKey(pw, salt);
@@ -331,9 +360,9 @@
     await sync(); return true;
   }
   async function turnOff() {
-    S.key = S.salt = S.token = null; S.tokenExp = 0; S.remoteExists = null;
-    await Promise.all(['key', 'salt', 'token', 'fileId'].map(del));
-    LS.set('signedIn', null);
+    S.key = S.salt = S.token = S.cfAuth = null; S.tokenExp = 0; S.remoteExists = null;
+    await Promise.all(['key', 'salt', 'token', 'fileId', 'cfAuth'].map(del));
+    LS.set('signedIn', null); LS.set('cfUrl', null);
     S.status = 'local'; S.err = ''; status();
   }
 
@@ -376,8 +405,8 @@
   /* ---------- Status button + panel ---------- */
   const ago = t => { const m = Math.round((Date.now() - t) / 6e4); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + 'h ago' : Math.floor(m / 1440) + 'd ago'; };
   function label() {
-    if (!configured()) return ['cloud-off', 'Saved on this device', ''];
-    if (!LS.get('signedIn') && !S.key) return ['cloud-off', 'Sync off', ''];
+    if (!configured()) return ['cloud-off', 'Saved on this device · sync off', ''];
+    if (!CF() && !LS.get('signedIn') && !S.key) return ['cloud-off', 'Sync off', ''];
     if (!S.key) return ['lock', 'Sync paused · password needed', 'warn'];
     if (S.status === 'syncing') return ['refresh', 'Syncing…', ''];
     if (!navigator.onLine || S.status === 'offline') return ['cloud-off', 'Offline · saved on this device', ''];
@@ -402,14 +431,18 @@
     let h = '<div style="display:flex;align-items:center;gap:8px"><span class="hd" style="flex:1"><i class="ti ti-cloud" aria-hidden="true"></i> Sync &amp; backup</span><span class="ib" role="button" tabindex="0" data-sp="close" aria-label="Close"><i class="ti ti-x" aria-hidden="true"></i></span></div>';
     h += '<div class="pl">Your planner is saved on this device and works offline.</div>';
     if (!configured()) {
-      h += '<div class="pl">Syncing between your devices isn’t connected yet. Once it is, you’ll sign in with Google here and choose a sync password.</div>';
-    } else if (!S.key && !(tokenOk() || LS.get('signedIn'))) {
+      h += '<div class="pl">Keep your phone, Chromebook and laptop the same. Your planner is locked with your sync password before it leaves this device, then stored in your own Cloudflare sync.</div>';
+      h += '<div class="pl"><b style="font-weight:500;color:var(--text-primary)">Paste your Cloudflare sync link</b> (it ends in <code>.workers.dev</code>).</div>';
+      h += '<div class="sprow"><input id="cfurl" type="url" inputmode="url" autocomplete="off" placeholder="https://planner-sync.yourname.workers.dev" aria-label="Cloudflare sync link"><button class="pri" data-sp="cfconnect">Connect</button></div>';
+    } else if (CF() && !S.key && S.remoteExists === null) {
+      h += '<div class="pl">Checking your Cloudflare sync…</div>'; checkRemote();
+    } else if (!CF() && !S.key && !(tokenOk() || LS.get('signedIn'))) {
       h += '<div class="pl">Sync keeps your phone, Chromebook and laptop the same. Your planner is locked with a password before it leaves this device, then stored in a hidden folder in your Google Drive that only this app can see.</div>';
       h += '<div class="sprow"><button class="pri" data-sp="signin"><i class="ti ti-key" aria-hidden="true"></i> Sign in with Google</button></div>';
-    } else if (!S.key && !tokenOk()) {
+    } else if (!CF() && !S.key && !tokenOk()) {
       h += '<div class="pl">Reconnect to Google to continue setting up sync.</div><div class="sprow"><button class="pri" data-sp="signin"><i class="ti ti-key" aria-hidden="true"></i> Reconnect</button></div>';
     } else if (!S.key) {
-      if (S.remoteExists === null) { h += '<div class="pl">Checking your Google Drive…</div>'; checkRemote(); }
+      if (S.remoteExists === null) { h += '<div class="pl">Checking ' + place() + '…</div>'; checkRemote(); }
       else if (S.remoteExists) {
         h += '<div class="pl"><b style="font-weight:500;color:var(--text-primary)">Enter your sync password</b> to bring in the planner from your other devices. Anything already on this device is kept and combined with it.</div>';
         h += '<div class="sprow"><input type="password" id="spw" autocomplete="current-password" aria-label="Sync password" placeholder="Sync password"><button class="pri" data-sp="unlock">Unlock</button></div>';
@@ -433,12 +466,17 @@
     p.innerHTML = h;
   }
   async function checkRemote() {
+    if (CF()) {
+      try { const r = await fetch(cfUrl() + '/'); const j = await r.json(); if (j.app !== 'planner-sync') throw 0; S.remoteExists = !!j.hasData; }
+      catch (e) { S.remoteExists = null; S.err = 'Couldn’t reach your Cloudflare sync. Check the link and your connection.'; }
+      panel(); return;
+    }
     try { await findFile(); } catch (e) { S.remoteExists = null; S.err = e.auth ? '' : 'Couldn’t reach Google Drive. Check your connection.'; if (e.auth) S.status = 'auth'; }
     panel();
   }
   function bindUI() {
     $('syncb').addEventListener('click', () => {
-      if (S.key && configured() && !tokenOk() && navigator.onLine) { signIn(false); return; }
+      if (!CF() && S.key && configured() && !tokenOk() && navigator.onLine) { signIn(false); return; }
       S.panel = !S.panel; S.err = S.err || ''; panel();
       if (S.panel) $('syncp').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     });
@@ -447,6 +485,15 @@
       const a = b.dataset.sp;
       if (a === 'close') { S.panel = false; panel(); }
       else if (a === 'signin') signIn(false);
+      else if (a === 'cfconnect') {
+        let u = ($('cfurl').value || '').trim().replace(/\/+$/, '');
+        if (u && !/^https?:\/\//.test(u)) u = 'https://' + u;
+        b.disabled = true; b.textContent = 'Checking…';
+        try { const r = await fetch(u + '/'); const j = await r.json(); if (j.app !== 'planner-sync') throw 0; LS.set('cfUrl', u); S.remoteExists = !!j.hasData; S.err = ''; }
+        catch (e) { S.err = j0(u); }
+        document.activeElement && document.activeElement.blur && document.activeElement.blur();
+        status(); panel();
+      }
       else if (a === 'now') { S.err = ''; await sync(); }
       else if (a === 'off') { if (confirmOff(b)) await turnOff(); }
       else if (a === 'export') exportBackup();
@@ -462,11 +509,13 @@
       }
     });
     $('syncp').addEventListener('keydown', e => {
+      if (e.key === 'Enter' && e.target.id === 'cfurl') { const b = $('syncp').querySelector('[data-sp="cfconnect"]'); if (b) b.click(); }
       if (e.key === 'Enter' && e.target.matches('#spw,#spw2')) { const b = $('syncp').querySelector('[data-sp="unlock"],[data-sp="create"]'); if (b) b.click(); }
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.ib')) { e.preventDefault(); e.target.click(); }
     });
     $('syncp').addEventListener('change', e => { if (e.target.id === 'spfile' && e.target.files[0]) importBackup(e.target.files[0]).then(panel); });
   }
+  const j0 = u => !u ? 'Paste the link first.' : 'That link didn’t answer like a planner sync. Check that it’s your Worker’s link and that it was deployed with the planner code and a D1 database named DB.';
   let offArm = 0;
   function confirmOff(b) {
     if (Date.now() - offArm < 6000) return true;
@@ -495,7 +544,7 @@
     S.clock.seen(C.maxStamp(S.doc));
     S.lastSync = parseInt(LS.get('lastSync') || '0', 10);
     try {
-      S.key = (await get('key')) || null; S.salt = (await get('salt')) || null;
+      S.key = (await get('key')) || null; S.salt = (await get('salt')) || null; S.cfAuth = (await get('cfAuth')) || null;
       const t = await get('token'); if (t && t.exp > Date.now()) { S.token = t.t; S.tokenExp = t.exp; }
     } catch (e) {}
     applyCal();
@@ -508,7 +557,7 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
     status(); if (S.panel) panel(); calMenu();
     await purgeCals();
-    if (configured() && S.key && !tokenOk() && navigator.onLine && LS.get('signedIn') &&
+    if (!CF() && configured() && S.key && !tokenOk() && navigator.onLine && LS.get('signedIn') &&
         Date.now() - parseInt(LS.get('silentAt') || '0', 10) > 10 * 60e3) { signIn(true); return; }
     sync();
     setInterval(() => { if (!document.hidden) sync(); else status(); }, 60e3);
@@ -583,11 +632,11 @@
       else if (a === 'rsave') { const id = renaming; renaming = null; await renameCal(id, $('cmren').value); calMenu(); }
       else if (a === 'save') {
         menuOpen = false; calMenu();
-        if (!syncReady()) { A().toast('Sync isn’t on yet, so everything is saved on this device only. Open Sync at the top to connect Google Drive.'); S.panel = true; panel(); return; }
-        if (!tokenOk()) { signIn(false); return; }
-        A().toast('Saving all calendars to Drive…');
+        if (!syncReady()) { A().toast('Sync isn’t on yet, so everything is saved on this device only. Open Sync at the top to connect it.'); S.panel = true; panel(); return; }
+        if (!tokenOk()) { if (CF()) { S.panel = true; panel(); } else signIn(false); return; }
+        A().toast('Saving all calendars…');
         const ok = await sync(true);
-        A().toast(ok ? 'All ' + calendars().length + ' calendars are saved to Drive.' : 'Couldn’t finish saving to Drive. ' + (S.err || 'Check your connection and try again.'));
+        A().toast(ok ? 'All ' + calendars().length + ' calendars are saved to ' + (CF() ? 'your Cloudflare sync' : 'Drive') + '.' : 'Couldn’t finish saving to Drive. ' + (S.err || 'Check your connection and try again.'));
       }
     });
     $('calmenu').addEventListener('keydown', async e => {
